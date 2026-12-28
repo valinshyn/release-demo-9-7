@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Find notes by tag, or by any text in their title or body
+- Export a whole notebook as JSON text, without writing a file
+
+### Fixed
+
+- A missing notes file can now be opened as an empty notebook with `storage.load_or_empty`
+- Duplicate tags on a note can now be cleaned up with `dedupe_tags`
+
 ## [0.1.0] - 2026-01-15
 
 ### Added
