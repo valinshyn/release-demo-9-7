@@ -1,0 +1,64 @@
+# Release on merge: the merge of a reviewed release PR is the only gate.
+# Locally: bump the version in pyproject.toml (+ optionally curate the changelog
+# and notes) and open a PR. On merge this workflow does the rest:
+# curate CHANGELOG.md, write release notes, tag, publish the GitHub Release.
+# A merge that does not change the version is a no-op.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: [pyproject.toml]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: v
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+          prev=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "v$version is already tagged: no-op"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Curate changelog and release notes
+        if: steps.v.outputs.skip != 'true'
+        id: notes
+        run: |
+          file=$(python3 .github/scripts/curate-release.py \
+            "${{ steps.v.outputs.version }}" "${{ steps.v.outputs.prev }}" \
+            "$(date -u +%F)" "${{ github.repository }}")
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          git diff --stat
+
+      - name: Commit, tag, publish
+        if: steps.v.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/CHANGELOG.md docs/release-notes
+          git commit -m "chore(release): changelog for v$VERSION"
+          git tag "v$VERSION"
+          # GITHUB_TOKEN pushes do not trigger workflows, so the loop cannot close on itself.
+          git push origin HEAD:main "v$VERSION"
+          gh release create "v$VERSION" --title "v$VERSION" \
+            --notes-file "${{ steps.notes.outputs.file }}" --verify-tag
