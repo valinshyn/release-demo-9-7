@@ -46,6 +46,8 @@ class NoteBook:
 
     def remove(self, note_id):
         """Remove the note with this id."""
+        if note_id not in self._notes:
+            raise NotesError(f"no note with id {note_id!r}")
         del self._notes[note_id]
 
     def find(self, title):
